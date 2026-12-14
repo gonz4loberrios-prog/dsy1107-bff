@@ -4,8 +4,11 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -14,25 +17,22 @@ import jakarta.servlet.http.HttpServletRequest;
 @Component
 public class CallerResolver {
 
-    private final boolean devAuth;
-
-    public CallerResolver(@Value("${app.security.dev-auth:false}") boolean devAuth) {
-        this.devAuth = devAuth;
-    }
-
     public Caller resolve(HttpServletRequest req) {
-        if (!devAuth) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
-                    "Autenticación no configurada: falta validar el JWT (paso Entra ID)");
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (!(auth instanceof JwtAuthenticationToken token)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         }
-        String user = req.getHeader("X-Dev-User");
-        if (user == null || user.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Falta identidad");
+        Jwt jwt = token.getToken();
+
+        String usuario = jwt.getClaimAsString("oid");      // id estable del usuario en el tenant
+        if (usuario == null) {
+            usuario = jwt.getSubject();
         }
-        String scopes = req.getHeader("X-Dev-Scopes");
-        Set<String> set = (scopes == null || scopes.isBlank())
+        String scp = jwt.getClaimAsString("scp");           // scopes delegados, separados por espacio
+        Set<String> scopes = (scp == null || scp.isBlank())
                 ? Set.of()
-                : new HashSet<>(Arrays.asList(scopes.trim().split("\\s+")));
-        return new Caller(user.trim(), set);
+                : new HashSet<>(Arrays.asList(scp.trim().split("\\s+")));
+
+        return new Caller(usuario, scopes);
     }
 }

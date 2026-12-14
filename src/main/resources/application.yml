@@ -9,4 +9,7 @@ app:
   crud:
     base-url: ${CRUD_URL:http://localhost:8081}
   security:
-    dev-auth: ${DEV_AUTH:false}
+    issuer: https://login.microsoftonline.com/${TENANT_ID}/v2.0
+    audience: ${API_CLIENT_ID}
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:5173}
